@@ -1,0 +1,47 @@
+services:
+  attendance:
+    image: attendance-poc:local
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DOORGUARD_HEADLESS: "1"
+      DOORGUARD_DB_NAME: /data/attendance.db
+      DOORGUARD_CAPTURES_DIR: /data/captures
+      DOORGUARD_KNOWN_FACES_DIR: /data/known_faces
+    volumes:
+      - ./attendance.db:/data/attendance.db
+      - ./captures:/data/captures
+      - ./known_faces:/data/known_faces
+
+  dashboard:
+    image: attendance-poc:local
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DOORGUARD_HEADLESS: "1"
+      DOORGUARD_DASHBOARD_HOST: 0.0.0.0
+      DOORGUARD_DASHBOARD_PORT: "5000"
+      DOORGUARD_DB_NAME: /data/attendance.db
+      DOORGUARD_CAPTURES_DIR: /data/captures
+      DOORGUARD_KNOWN_FACES_DIR: /data/known_faces
+    command:
+      - gunicorn
+      - --bind
+      - 0.0.0.0:5000
+      - --workers
+      - "1"
+      - --worker-class
+      - gthread
+      - --threads
+      - "8"
+      - --timeout
+      - "0"
+      - dashboard:app
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./attendance.db:/data/attendance.db
+      - ./captures:/data/captures
+      - ./known_faces:/data/known_faces
