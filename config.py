@@ -31,7 +31,7 @@ CAMERA_URL = os.environ.get("DOORGUARD_CAMERA_URL", DEFAULT_CAMERA_URL).strip()
 DASHBOARD_HOST = os.environ.get("DOORGUARD_DASHBOARD_HOST", "192.168.1.100").strip()
 DASHBOARD_PORT = int(os.environ.get("DOORGUARD_DASHBOARD_PORT", "5000"))
 
-DB_NAME = os.environ.get("DOORGUARD_DB_NAME", "attendance.db").strip()
+DB_NAME = os.environ.get("DOORGUARD_DB_NAME", os.path.join("db", "attendance.db")).strip()
 CAPTURES_DIR = os.environ.get("DOORGUARD_CAPTURES_DIR", "captures").strip()
 KNOWN_FACES_DIR = os.environ.get("DOORGUARD_KNOWN_FACES_DIR", "known_faces").strip()
 

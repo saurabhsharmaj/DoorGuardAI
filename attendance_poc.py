@@ -46,6 +46,7 @@ from engine_v2 import (
     is_near_any_known_profile,
     match_embedding_strict,
 )
+from daily_database import prepare_daily_database
 
 UNKNOWN_DIR = os.path.join(CAPTURES_DIR, "unknown")
 
@@ -58,6 +59,7 @@ RELOAD_PROFILES_SECONDS = 10
 
 
 def open_db_conn(timeout: float = 15.0):
+    prepare_daily_database(DB_NAME)
     conn = sqlite3.connect(DB_NAME, timeout=timeout)
     try:
         conn.execute("PRAGMA journal_mode=WAL;")

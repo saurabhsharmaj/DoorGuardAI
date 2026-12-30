@@ -10,11 +10,18 @@ import cv2
 import numpy as np
 from config import CAMERA_URL, CAPTURES_DIR, DASHBOARD_HOST, DASHBOARD_PORT, DB_NAME, KNOWN_FACES_DIR
 from attendance_poc import LatestFrameReader
+from daily_database import prepare_daily_database
 from engine_v2 import display_name_from_slug, parse_slug_and_pose
 from face_engine import build_known_encodings, extract_frames_from_video
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, url_for
 
 app = Flask(__name__)
+
+
+def _open_db_connection(timeout: float = 15.0):
+    prepare_daily_database(DB_NAME)
+    return sqlite3.connect(DB_NAME, timeout=timeout)
+
 
 TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -1160,7 +1167,7 @@ def purge_unknowns_matching_person(person_dir: str, slug: str, source_photo: str
     to_delete_ids = set()
     to_delete_paths = set()
 
-    conn = sqlite3.connect(DB_NAME)
+    conn = _open_db_connection()
     cur = conn.cursor()
 
     # 1. Always remove the exact unknown snapshot the user clicked "+ Register User" on
@@ -1373,7 +1380,7 @@ def video_feed():
 @app.route("/api/widgets")
 def api_widgets():
     today_str = date.today().isoformat()
-    conn = sqlite3.connect(DB_NAME)
+    conn = _open_db_connection()
     cur = conn.cursor()
     cur.execute(
         "SELECT name, status, first_checkin, last_seen, last_checkout, photo_path FROM attendance WHERE att_date = ? ORDER BY last_seen DESC, first_checkin DESC",
@@ -1408,7 +1415,7 @@ def api_widgets():
 @app.route("/api/timeline/<path:name>")
 def api_timeline(name):
     today_str = date.today().isoformat()
-    conn = sqlite3.connect(DB_NAME)
+    conn = _open_db_connection()
     cur = conn.cursor()
     cur.execute(
         "SELECT event_type, event_time FROM door_events WHERE att_date = ? AND name = ? ORDER BY id DESC",
@@ -1485,7 +1492,7 @@ def register_person():
 @app.route("/export.csv")
 def export_csv():
     today_str = date.today().isoformat()
-    conn = sqlite3.connect(DB_NAME)
+    conn = _open_db_connection()
     cur = conn.cursor()
     cur.execute(
         "SELECT name, status, first_checkin, last_seen, last_checkout FROM attendance WHERE att_date = ? ORDER BY last_seen DESC, first_checkin DESC",
@@ -1507,7 +1514,7 @@ def index():
         active_tab = "home"
     msg = ""
     msg_type = request.args.get("msg_type", "ok")
-    conn = sqlite3.connect(DB_NAME)
+    conn = _open_db_connection()
     cur = conn.cursor()
     cur.execute(
         "SELECT name, status, first_checkin, last_seen, last_checkout, photo_path FROM attendance WHERE att_date = ? ORDER BY last_seen DESC, first_checkin DESC",

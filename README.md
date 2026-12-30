@@ -23,6 +23,8 @@ Attendance recognition and registered-user management use local face profiles fr
 3. `python attendance_poc.py` (`Q` to quit, `D` to toggle manual door override)
 4. `python dashboard.py` → open `http://localhost:5000`
 
+Attendance data is stored in `db/attendance.db`. When the calendar day changes, the previous database is moved to `db/archive/attendance_YYYY-MM-DD.db` before a new active database is used. An existing root-level `attendance.db` is preserved and migrated on first startup.
+
 ## Docker
 
 With Docker Desktop running and a local `.env` containing the camera settings:
@@ -31,4 +33,4 @@ With Docker Desktop running and a local `.env` containing the camera settings:
 docker compose up --build
 ```
 
-This builds one image and starts the headless attendance worker and dashboard as separate services. Open `http://localhost:5000`; attendance data, captures, and registered face photos remain in the corresponding local folders. Stop with `Ctrl+C`.
+This builds one image and starts the headless attendance worker and dashboard as separate services. Open `http://localhost:5000`; attendance data and dated archives persist in the local `db/` folder, while captures and registered face photos remain in their corresponding local folders. Stop with `Ctrl+C`.

@@ -22,7 +22,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt gunicorn
 
-COPY attendance_poc.py config.py dashboard.py engine_v2.py face_engine.py register.py ./
+COPY attendance_poc.py config.py daily_database.py dashboard.py engine_v2.py face_engine.py register.py ./
 
 RUN mkdir -p /data/captures /data/known_faces
 
