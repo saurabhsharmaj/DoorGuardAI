@@ -8,7 +8,16 @@ import time
 from datetime import date
 import cv2
 import numpy as np
-from config import CAMERA_URL, CAPTURES_DIR, DASHBOARD_HOST, DASHBOARD_PORT, DB_NAME, KNOWN_FACES_DIR
+from config import (
+    CAMERA_URL,
+    CAPTURES_DIR,
+    DASHBOARD_HOST,
+    DASHBOARD_PORT,
+    DB_NAME,
+    DOOR_ENTRY_SIDE,
+    DOOR_LINE_X_RATIO,
+    KNOWN_FACES_DIR,
+)
 from attendance_poc import LatestFrameReader
 from daily_database import prepare_daily_database
 from engine_v2 import display_name_from_slug, parse_slug_and_pose
@@ -329,9 +338,10 @@ TEMPLATE = """<!DOCTYPE html>
                     </div>
                 </div>
                 <div class="live-feed-body">
-                    <img id="live-feed-img" class="live-feed-frame" src="/video_feed" alt="Live camera feed">
+                    <img id="live-feed-img" class="live-feed-frame" src="/video_feed?overlay=door-line" alt="Live camera feed with door line">
                     <div class="live-feed-meta">
                         <div><strong>Source:</strong> <span id="live-feed-source">{{ camera_url }}</span></div>
+                        <div>Door line: {{ 'left to right' if door_entry_side == 'left' else 'right to left' }} = Check-IN; reverse = Check-OUT.</div>
                         <div id="live-feed-status">Streaming live from configured camera.</div>
                     </div>
                 </div>
@@ -1348,7 +1358,23 @@ def api_camera_snapshot():
     b64 = base64.b64encode(buf.tobytes()).decode("ascii")
     return jsonify({"image": "data:image/jpeg;base64," + b64})
 
-def _mjpeg_generator():
+def _draw_door_line(frame):
+    preview = frame.copy()
+    line_x = int(preview.shape[1] * DOOR_LINE_X_RATIO)
+    cv2.line(preview, (line_x, 0), (line_x, preview.shape[0] - 1), (56, 189, 248), 2)
+    cv2.putText(
+        preview,
+        "DOOR LINE",
+        (max(8, line_x - 45), 24),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.55,
+        (56, 189, 248),
+        2,
+    )
+    return preview
+
+
+def _mjpeg_generator(show_door_line=False):
     src = 0 if CAMERA_URL.strip() == "0" else CAMERA_URL
     reader = LatestFrameReader(src).start()
     try:
@@ -1357,6 +1383,8 @@ def _mjpeg_generator():
             if not ok or frame is None:
                 time.sleep(0.1)
                 continue
+            if show_door_line:
+                frame = _draw_door_line(frame)
             ok_enc, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
             if not ok_enc:
                 time.sleep(0.08)
@@ -1372,7 +1400,7 @@ def _mjpeg_generator():
 @app.route("/video_feed")
 def video_feed():
     return Response(
-        _mjpeg_generator(),
+        _mjpeg_generator(show_door_line=request.args.get("overlay") == "door-line"),
         mimetype="multipart/x-mixed-replace; boundary=frame",
         headers={"Cache-Control": "no-store, max-age=0"},
     )
@@ -1538,6 +1566,7 @@ def index():
         msg_type=msg_type,
         cache_bust=int(time.time()),
         camera_url=CAMERA_URL,
+        door_entry_side=DOOR_ENTRY_SIDE,
     )
 
 if __name__ == "__main__":

@@ -76,6 +76,14 @@ class DashboardStreamTests(unittest.TestCase):
         self.assertIn(b"--frame\r\n", payload)
         self.assertTrue(reader.released)
 
+    def test_door_line_overlay_uses_configured_position_without_mutating_source(self):
+        frame = np.zeros((40, 80, 3), dtype=np.uint8)
+        with patch.object(dashboard, "DOOR_LINE_X_RATIO", 0.5):
+            preview = dashboard._draw_door_line(frame)
+
+        self.assertEqual(tuple(preview[10, 40]), (56, 189, 248))
+        self.assertTrue(np.all(frame == 0))
+
 
 if __name__ == "__main__":
     unittest.main()
