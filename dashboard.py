@@ -163,7 +163,7 @@ TEMPLATE = """<!DOCTYPE html>
             display: flex; flex-direction: column; gap: 10px;
         }
         .live-feed-frame {
-            width: 100%; height: 220px; object-fit: cover;
+            width: 100%; height: 220px; object-fit: contain;
             border-radius: 12px; border: 1px solid var(--border); background: #020617;
             display: block;
         }
@@ -333,6 +333,7 @@ TEMPLATE = """<!DOCTYPE html>
                         <span>Live Camera Feed</span>
                     </div>
                     <div style="display:flex; gap:8px; align-items:center;">
+                        <button type="button" class="btn-secondary btn-sm" id="btn-toggle-voice" aria-pressed="false">Enable Voice</button>
                         <button type="button" class="btn-secondary btn-sm" id="btn-toggle-live-feed">Pause Feed</button>
                         <button type="button" class="btn-secondary btn-sm" id="btn-refresh-live-feed">Refresh</button>
                     </div>
@@ -558,6 +559,7 @@ TEMPLATE = """<!DOCTYPE html>
     var lastAttStatusByName = {};
     var webcamStream = null;
     var liveFeedActive = false;
+    var voiceAnnouncementsEnabled = false;
 
     function escapeHtml(str) {
         return String(str || '').replace(/[&<>"']/g, function(m) {
@@ -623,7 +625,18 @@ TEMPLATE = """<!DOCTYPE html>
                 '</div>';
         }).join('');
     }
-    function pushNotification(key, title, detail, timeStr, target) {
+    function speakAnnouncement(message) {
+        if (!voiceAnnouncementsEnabled || !message) return;
+        try {
+            var utterance = new SpeechSynthesisUtterance(message);
+            utterance.lang = 'en-US';
+            utterance.rate = 1;
+            window.speechSynthesis.speak(utterance);
+        } catch (err) {
+            console.warn('Could not speak attendance announcement.', err);
+        }
+    }
+    function pushNotification(key, title, detail, timeStr, target, spokenText) {
         if (seenKeys[key]) return;
         seenKeys[key] = true;
         notifications.unshift({
@@ -634,6 +647,7 @@ TEMPLATE = """<!DOCTYPE html>
         saveNotifStorage();
         renderNotifications();
         showToast(title, detail, timeStr, target);
+        speakAnnouncement(spokenText);
     }
     function showToast(title, detail, timeStr, target) {
         var container = document.getElementById('toast-container');
@@ -673,12 +687,26 @@ TEMPLATE = """<!DOCTYPE html>
             if (prevStatus === undefined || prevStatus !== r.status) {
                 var key = 'att:' + r.name + ':' + r.status + ':' + (r.status === 'OUT' ? (r.last_checkout || evTime) : (r.first_checkin || evTime));
                 var label = r.status === 'OUT' ? 'Check-Out' : (r.status === 'IN' ? 'Check-In' : r.status);
-                pushNotification(key, r.name + ' — ' + label, 'Status: ' + r.status, evTime, { type: 'user', name: r.name });
+                pushNotification(
+                    key,
+                    r.name + ' — ' + label,
+                    'Status: ' + r.status,
+                    evTime,
+                    { type: 'user', name: r.name },
+                    r.name + (r.status === 'OUT' ? ' check-out' : ' check-in')
+                );
             }
         });
         (unkList || []).forEach(function(u) {
             var key = 'unk:' + u.detected_at + ':' + u.photo_path;
-            pushNotification(key, 'Unknown Detection', 'Unrecognized face captured', u.detected_at, { type: 'unknowns' });
+            pushNotification(
+                key,
+                'Unknown Detection',
+                'Unrecognized face captured',
+                u.detected_at,
+                { type: 'unknowns' },
+                'Unknown person detected'
+            );
         });
     }
 
@@ -1052,6 +1080,22 @@ TEMPLATE = """<!DOCTYPE html>
             setCamStatus('Webcam live. Click "Capture into Pose" to save.');
         } catch (err) {
             setCamStatus('Webcam unavailable: ' + (err.message || 'permission denied'));
+        }
+    });
+    document.getElementById('btn-toggle-voice').addEventListener('click', function() {
+        var button = this;
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+            button.textContent = 'Voice unavailable';
+            button.disabled = true;
+            return;
+        }
+        voiceAnnouncementsEnabled = !voiceAnnouncementsEnabled;
+        button.textContent = voiceAnnouncementsEnabled ? 'Mute Voice' : 'Enable Voice';
+        button.setAttribute('aria-pressed', String(voiceAnnouncementsEnabled));
+        if (voiceAnnouncementsEnabled) {
+            speakAnnouncement('Voice announcements enabled');
+        } else {
+            window.speechSynthesis.cancel();
         }
     });
     document.getElementById('btn-feed-snap').addEventListener('click', function() {

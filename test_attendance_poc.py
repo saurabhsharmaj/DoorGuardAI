@@ -10,6 +10,11 @@ import attendance_poc
 
 
 class DoorStatusTests(unittest.TestCase):
+    def setUp(self):
+        self.voice_announcements = patch.object(attendance_poc, "announce")
+        self.announce = self.voice_announcements.start()
+        self.addCleanup(self.voice_announcements.stop)
+
     def test_direction_ignores_line_jitter_and_requires_a_real_crossing(self):
         jitter_history = {}
         jitter_directions = [
@@ -128,6 +133,26 @@ class DoorStatusTests(unittest.TestCase):
                 ("CHECK_OUT", "EXIT", "captures/events/out.jpg"),
             ],
         )
+        self.assertEqual(
+            [call.args[0] for call in self.announce.call_args_list],
+            ["Test Person check-in", "Test Person check-out"],
+        )
+
+
+class VoiceAnnouncementTests(unittest.TestCase):
+    def test_unknown_detection_is_announced_after_it_is_logged(self):
+        connection = Mock()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch.object(attendance_poc, "UNKNOWN_DIR", temp_dir),
+                patch.object(attendance_poc.cv2, "imwrite", return_value=True),
+                patch.object(attendance_poc, "open_db_conn", return_value=connection),
+                patch.object(attendance_poc, "announce") as announce,
+            ):
+                attendance_poc.log_unknown("2026-12-30", "12:00:00", object())
+
+        connection.commit.assert_called_once()
+        announce.assert_called_once_with("Unknown person detected")
 
 
 class CameraReaderTests(unittest.TestCase):

@@ -84,6 +84,14 @@ class DashboardStreamTests(unittest.TestCase):
         self.assertEqual(tuple(preview[10, 40]), (56, 189, 248))
         self.assertTrue(np.all(frame == 0))
 
+    def test_video_feed_enables_door_line_overlay_when_requested(self):
+        with patch.object(dashboard, "_mjpeg_generator", return_value=iter([b"frame"])) as generator:
+            response = dashboard.app.test_client().get("/video_feed?overlay=door-line")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"frame", response.data)
+        generator.assert_called_once_with(show_door_line=True)
+
 
 if __name__ == "__main__":
     unittest.main()

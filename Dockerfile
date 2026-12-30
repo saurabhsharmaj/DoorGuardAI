@@ -15,6 +15,7 @@ RUN apt-get update \
         liblapack-dev \
         libopenblas-dev \
         pkg-config \
+        espeak \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -22,7 +23,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt gunicorn
 
-COPY attendance_poc.py config.py daily_database.py dashboard.py engine_v2.py face_engine.py register.py ./
+COPY attendance_poc.py config.py daily_database.py dashboard.py engine_v2.py face_engine.py register.py voice_announcer.py ./
 
 RUN mkdir -p /data/captures /data/known_faces
 

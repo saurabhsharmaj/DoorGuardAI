@@ -47,6 +47,7 @@ from engine_v2 import (
     match_embedding_strict,
 )
 from daily_database import prepare_daily_database
+from voice_announcer import announce
 
 UNKNOWN_DIR = os.path.join(CAPTURES_DIR, "unknown")
 
@@ -206,6 +207,10 @@ def record_event(
     )
     conn.commit()
     conn.close()
+    if event_type == "CHECK_IN":
+        announce(f"{name} check-in")
+    elif event_type == "CHECK_OUT":
+        announce(f"{name} check-out")
 
 
 def upsert_checkin(att_date: str, name: str, now_str: str, photo_rel: str):
@@ -360,6 +365,7 @@ def log_unknown(att_date: str, now_str: str, frame, enc=None):
     )
     conn.commit()
     conn.close()
+    announce("Unknown person detected")
     print(f"[UNKNOWN] Logged at {now_str} -> {rel}")
 
 
