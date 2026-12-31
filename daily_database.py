@@ -77,7 +77,7 @@ def _archive_path(archive_dir: str, database_day: date) -> str:
     return candidate
 
 
-def _replace_with_retry(source: str, destination: str):
+def _replace_with_retry(source: str, destination: str, operation: str):
     deadline = time.monotonic() + 30.0
     while True:
         try:
@@ -90,7 +90,7 @@ def _replace_with_retry(source: str, destination: str):
             if exc.errno not in (errno.EACCES, errno.EBUSY, errno.EPERM):
                 raise
             if time.monotonic() >= deadline:
-                raise TimeoutError("Timed out waiting to archive the active database.") from exc
+                raise TimeoutError(f"Timed out waiting to {operation}.") from exc
             time.sleep(0.1)
 
 
@@ -105,18 +105,26 @@ def _archive_active_database(db_path: str, archive_dir: str, database_day: date)
             conn.close()
 
     archive_path = _archive_path(archive_dir, database_day)
-    _replace_with_retry(db_path, archive_path)
+    _replace_with_retry(db_path, archive_path, "archive the active database")
     for suffix in ("-wal", "-shm"):
         sidecar = db_path + suffix
         if os.path.exists(sidecar):
-            _replace_with_retry(sidecar, archive_path + suffix)
+            _replace_with_retry(sidecar, archive_path + suffix, "archive the active database")
 
 
 def _write_active_day(path: str, active_day: date):
+    active_day_text = active_day.isoformat()
+    try:
+        with open(path, "r", encoding="ascii") as marker_file:
+            if marker_file.read().strip() == active_day_text:
+                return
+    except FileNotFoundError:
+        pass
+
     temporary_path = f"{path}.{os.getpid()}.tmp"
     with open(temporary_path, "w", encoding="ascii", newline="\n") as marker_file:
-        marker_file.write(active_day.isoformat())
-    os.replace(temporary_path, path)
+        marker_file.write(active_day_text)
+    _replace_with_retry(temporary_path, path, "write the active-day marker")
 
 
 def prepare_daily_database(

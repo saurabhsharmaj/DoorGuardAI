@@ -178,6 +178,53 @@ TEMPLATE = """<!DOCTYPE html>
         }
         .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; }
         .kpi .value { font-size: 32px; font-weight: 700; margin-top: 8px; }
+        .face-dashboard-grid {
+            --face-grid-columns: 2;
+            display: grid; grid-template-columns: repeat(var(--face-grid-columns), minmax(0, 1fr));
+            gap: 12px;
+        }
+        .face-dashboard-card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 12px; padding: 10px; min-width: 0;
+            display: flex; align-items: flex-start; gap: 12px;
+            transition: border-color 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+        }
+        .face-dashboard-card.is-in { border-color: rgba(34, 197, 94, 0.55); }
+        .face-dashboard-card.is-out { border-color: rgba(148, 163, 184, 0.5); }
+        .face-dashboard-photo-wrap {
+            position: relative; flex: 0 0 25%; aspect-ratio: 4 / 3; overflow: hidden;
+            border-radius: 8px; border: 1px solid var(--border); background: #020617;
+        }
+        .face-dashboard-photo {
+            display: block; width: 100%; height: 100%; object-fit: cover;
+            object-position: center; transition: filter 0.2s ease, opacity 0.2s ease;
+        }
+        .face-dashboard-card.is-out .face-dashboard-photo { filter: grayscale(0.9); opacity: 0.68; }
+        .face-photo-missing {
+            position: absolute; inset: 0; display: grid; place-items: center;
+            padding: 4px; color: var(--muted); font-size: 10px; text-align: center;
+        }
+        .face-photo-missing[hidden] { display: none; }
+        .face-dashboard-content { flex: 1; min-width: 0; }
+        .face-dashboard-meta {
+            display: flex; flex-wrap: wrap; align-items: center;
+            gap: 8px; color: var(--muted); font-size: 12px;
+        }
+        .face-dashboard-meta strong { color: var(--text); }
+        .face-dashboard-name {
+            display: flex; flex-direction: column; align-items: flex-start;
+            gap: 6px; margin: 2px 0 10px; font-size: 14px;
+        }
+        .face-dashboard-times {
+            display: grid; gap: 8px; color: var(--muted); font-size: 12px;
+        }
+        .face-dashboard-times strong { display: block; color: var(--text); font-size: 14px; margin-top: 3px; }
+        @media (max-width: 1000px) {
+            .face-dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 560px) {
+            .face-dashboard-grid { grid-template-columns: 1fr; }
+        }
         .section {
             background: var(--panel); border: 1px solid var(--border);
             border-radius: 18px; padding: 22px; margin-bottom: 24px;
@@ -203,6 +250,7 @@ TEMPLATE = """<!DOCTYPE html>
         .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
         .b-in { background: rgba(34,197,94,0.18); color: #4ade80; }
         .b-out { background: rgba(245,158,11,0.18); color: #fbbf24; }
+        .b-face-out { background: rgba(148,163,184,0.2); color: #cbd5e1; }
         .b-closed { background: rgba(148,163,184,0.2); color: #cbd5e1; }
         .b-unk { background: rgba(239,68,68,0.2); color: #f87171; }
         .empty { color: var(--muted); font-style: italic; margin: 6px 0; }
@@ -322,6 +370,7 @@ TEMPLATE = """<!DOCTYPE html>
         <button type="button" id="unknowns-tab-btn" class="tab-btn {% if active_tab == 'unknowns' %}active{% endif %}" data-tab="unknowns">
             Unknown Detections ({{ unknowns|length }})
         </button>
+        <button type="button" class="tab-btn {% if active_tab == 'faces' %}active{% endif %}" data-tab="faces">Face Dashboard</button>
     </div>
 
     <div id="tab-home" class="tab-panel {% if active_tab == 'home' %}active{% endif %}">
@@ -333,7 +382,6 @@ TEMPLATE = """<!DOCTYPE html>
                         <span>Live Camera Feed</span>
                     </div>
                     <div style="display:flex; gap:8px; align-items:center;">
-                        <button type="button" class="btn-secondary btn-sm" id="btn-toggle-voice" aria-pressed="false">Enable Voice</button>
                         <button type="button" class="btn-secondary btn-sm" id="btn-toggle-live-feed">Pause Feed</button>
                         <button type="button" class="btn-secondary btn-sm" id="btn-refresh-live-feed">Refresh</button>
                     </div>
@@ -342,7 +390,7 @@ TEMPLATE = """<!DOCTYPE html>
                     <img id="live-feed-img" class="live-feed-frame" src="/video_feed?overlay=door-line" alt="Live camera feed with door line">
                     <div class="live-feed-meta">
                         <div><strong>Source:</strong> <span id="live-feed-source">{{ camera_url }}</span></div>
-                        <div>Door line: {{ 'left to right' if door_entry_side == 'left' else 'right to left' }} = Check-IN; reverse = Check-OUT.</div>
+                        <div>Attendance direction: {{ 'left to right' if door_entry_side == 'left' else 'right to left' }} = Check-IN; reverse = Check-OUT.</div>
                         <div id="live-feed-status">Streaming live from configured camera.</div>
                     </div>
                 </div>
@@ -445,6 +493,51 @@ TEMPLATE = """<!DOCTYPE html>
                     </tbody>
                 </table>
                 {% else %}<p class="empty">No unknown faces detected today.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-faces" class="tab-panel {% if active_tab == 'faces' %}active{% endif %}">
+        <div class="section">
+            <div class="section-head">
+                <h2 style="margin:0;">Live Face Presence Dashboard</h2>
+                <div class="face-dashboard-meta">
+                    <span class="live-dot"></span>
+                    <span>LIVE</span>
+                    <span>Today {{ today }}</span>
+                    <span>Last updated <strong id="face-dashboard-updated">{{ face_updated_at }}</strong></span>
+                </div>
+            </div>
+            <p id="face-dashboard-error" class="empty" hidden></p>
+            <div id="face-dashboard-grid" class="face-dashboard-grid">
+                {% if face_users %}
+                    {% for user in face_users %}
+                    <article class="face-dashboard-card{% if user.status == 'IN' %} is-in{% elif user.status == 'OUT' %} is-out{% endif %}">
+                        <div class="face-dashboard-photo-wrap">
+                            {% if user.photo_url %}
+                            <img class="face-dashboard-photo" src="{{ user.photo_url }}" alt="{{ user.name }}">
+                            <div class="face-photo-missing" hidden>Registered photo unavailable</div>
+                            {% else %}
+                            <div class="face-photo-missing">Registered photo unavailable</div>
+                            {% endif %}
+                        </div>
+                        <div class="face-dashboard-content">
+                            <div class="face-dashboard-name">
+                                <strong>{{ user.name }}</strong>
+                                {% if user.status == 'IN' %}<span class="badge b-in">IN</span>
+                                {% elif user.status == 'OUT' %}<span class="badge b-face-out">OUT</span>
+                                {% else %}<span class="badge b-closed">NO ACTIVITY</span>{% endif %}
+                            </div>
+                            <div class="face-dashboard-times">
+                                <div>Check-In<strong>{{ user.last_checkin or '—' }}</strong></div>
+                                <div>Check-Out<strong>{% if user.last_checkout %}{{ user.last_checkout }}{% elif user.status == 'IN' %}Not yet{% else %}—{% endif %}</strong></div>
+                            </div>
+                        </div>
+                    </article>
+                    {% endfor %}
+                {% else %}
+                    <p class="empty">No registered faces yet. Use Register User to add a face.</p>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -559,7 +652,8 @@ TEMPLATE = """<!DOCTYPE html>
     var lastAttStatusByName = {};
     var webcamStream = null;
     var liveFeedActive = false;
-    var voiceAnnouncementsEnabled = false;
+    var faceDashboardUsers = [];
+    var faceGridRenderedCount = 0;
 
     function escapeHtml(str) {
         return String(str || '').replace(/[&<>"']/g, function(m) {
@@ -581,10 +675,105 @@ TEMPLATE = """<!DOCTYPE html>
         });
         document.getElementById('tab-home').classList.toggle('active', tab === 'home');
         document.getElementById('tab-unknowns').classList.toggle('active', tab === 'unknowns');
+        document.getElementById('tab-faces').classList.toggle('active', tab === 'faces');
+        if (tab === 'faces') refreshFaceDashboard();
         var url = new URL(window.location.href);
         url.searchParams.set('tab', tab);
         history.replaceState(null, '', url.toString());
     }
+
+    function faceStatusHtml(status) {
+        if (status === 'IN') return '<span class="badge b-in">IN</span>';
+        if (status === 'OUT') return '<span class="badge b-face-out">OUT</span>';
+        return '<span class="badge b-closed">NO ACTIVITY</span>';
+    }
+
+    function updateFaceGridLayout(cardCount) {
+        var grid = document.getElementById('face-dashboard-grid');
+        var requested = cardCount <= 4 ? 2 :
+            (cardCount <= 16 ? 4 :
+                (cardCount <= 36 ? 6 : Math.ceil(Math.sqrt(cardCount))));
+        var gap = 12;
+        var minimumCardWidth = 210;
+        var availableColumns = Math.max(1, Math.floor(
+            (grid.clientWidth + gap) / (minimumCardWidth + gap)
+        ));
+        grid.style.setProperty(
+            '--face-grid-columns',
+            Math.max(1, Math.min(requested, availableColumns))
+        );
+    }
+
+    function renderFaceDashboard() {
+        var grid = document.getElementById('face-dashboard-grid');
+        var users = faceDashboardUsers;
+        faceGridRenderedCount = users.length;
+        if (!users.length) {
+            grid.innerHTML = '<p class="empty">No registered faces yet. Use Register User to add a face.</p>';
+            updateFaceGridLayout(0);
+            return;
+        }
+
+        grid.innerHTML = users.map(function(user) {
+            var photo = user.photo_url
+                ? '<div class="face-dashboard-photo-wrap"><img class="face-dashboard-photo" src="' +
+                    escapeHtml(user.photo_url) + '" alt="' + escapeHtml(user.name) +
+                    '"><div class="face-photo-missing" hidden>Registered photo unavailable</div></div>'
+                : '<div class="face-dashboard-photo-wrap"><div class="face-photo-missing">Registered photo unavailable</div></div>';
+            var stateClass = user.status === 'IN' ? ' is-in' :
+                (user.status === 'OUT' ? ' is-out' : '');
+            var checkoutTime = user.last_checkout ||
+                (user.status === 'IN' ? 'Not yet' : '—');
+            return '<article class="face-dashboard-card' + stateClass + '">' +
+                photo +
+                '<div class="face-dashboard-content">' +
+                '<div class="face-dashboard-name"><strong>' + escapeHtml(user.name) +
+                '</strong>' + faceStatusHtml(user.status) + '</div>' +
+                '<div class="face-dashboard-times">' +
+                '<div>Check-In<strong>' + escapeHtml(user.last_checkin || '—') + '</strong></div>' +
+                '<div>Check-Out<strong>' + escapeHtml(checkoutTime) + '</strong></div>' +
+                '</div></div></article>';
+        }).join('');
+
+        grid.querySelectorAll('.face-dashboard-photo').forEach(function(image) {
+            image.addEventListener('error', function() {
+                image.hidden = true;
+                if (image.nextElementSibling) image.nextElementSibling.hidden = false;
+            }, { once: true });
+            if (image.complete && !image.naturalWidth) {
+                image.hidden = true;
+                if (image.nextElementSibling) image.nextElementSibling.hidden = false;
+            }
+        });
+        updateFaceGridLayout(users.length);
+    }
+
+    var faceDashboardRefreshing = false;
+    async function refreshFaceDashboard() {
+        if (faceDashboardRefreshing) return;
+        faceDashboardRefreshing = true;
+        var error = document.getElementById('face-dashboard-error');
+        try {
+            var res = await fetch('/api/face-dashboard', { cache: 'no-store' });
+            if (!res.ok) throw new Error('Request failed (' + res.status + ').');
+            var data = await res.json();
+            faceDashboardUsers = data.users || [];
+            document.getElementById('face-dashboard-updated').textContent =
+                new Date().toLocaleTimeString();
+            error.hidden = true;
+            renderFaceDashboard();
+        } catch (err) {
+            error.textContent = 'Unable to refresh face dashboard: ' +
+                (err.message || 'unknown error');
+            error.hidden = false;
+        } finally {
+            faceDashboardRefreshing = false;
+        }
+    }
+
+    window.addEventListener('resize', function() {
+        updateFaceGridLayout(faceGridRenderedCount);
+    });
 
     // Bell notifications helpers
     function loadNotifStorage() {
@@ -625,18 +814,7 @@ TEMPLATE = """<!DOCTYPE html>
                 '</div>';
         }).join('');
     }
-    function speakAnnouncement(message) {
-        if (!voiceAnnouncementsEnabled || !message) return;
-        try {
-            var utterance = new SpeechSynthesisUtterance(message);
-            utterance.lang = 'en-US';
-            utterance.rate = 1;
-            window.speechSynthesis.speak(utterance);
-        } catch (err) {
-            console.warn('Could not speak attendance announcement.', err);
-        }
-    }
-    function pushNotification(key, title, detail, timeStr, target, spokenText) {
+    function pushNotification(key, title, detail, timeStr, target) {
         if (seenKeys[key]) return;
         seenKeys[key] = true;
         notifications.unshift({
@@ -647,7 +825,6 @@ TEMPLATE = """<!DOCTYPE html>
         saveNotifStorage();
         renderNotifications();
         showToast(title, detail, timeStr, target);
-        speakAnnouncement(spokenText);
     }
     function showToast(title, detail, timeStr, target) {
         var container = document.getElementById('toast-container');
@@ -687,26 +864,12 @@ TEMPLATE = """<!DOCTYPE html>
             if (prevStatus === undefined || prevStatus !== r.status) {
                 var key = 'att:' + r.name + ':' + r.status + ':' + (r.status === 'OUT' ? (r.last_checkout || evTime) : (r.first_checkin || evTime));
                 var label = r.status === 'OUT' ? 'Check-Out' : (r.status === 'IN' ? 'Check-In' : r.status);
-                pushNotification(
-                    key,
-                    r.name + ' — ' + label,
-                    'Status: ' + r.status,
-                    evTime,
-                    { type: 'user', name: r.name },
-                    r.name + (r.status === 'OUT' ? ' check-out' : ' check-in')
-                );
+                pushNotification(key, r.name + ' — ' + label, 'Status: ' + r.status, evTime, { type: 'user', name: r.name });
             }
         });
         (unkList || []).forEach(function(u) {
             var key = 'unk:' + u.detected_at + ':' + u.photo_path;
-            pushNotification(
-                key,
-                'Unknown Detection',
-                'Unrecognized face captured',
-                u.detected_at,
-                { type: 'unknowns' },
-                'Unknown person detected'
-            );
+            pushNotification(key, 'Unknown Detection', 'Unrecognized face captured', u.detected_at, { type: 'unknowns' });
         });
     }
 
@@ -1082,22 +1245,6 @@ TEMPLATE = """<!DOCTYPE html>
             setCamStatus('Webcam unavailable: ' + (err.message || 'permission denied'));
         }
     });
-    document.getElementById('btn-toggle-voice').addEventListener('click', function() {
-        var button = this;
-        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-            button.textContent = 'Voice unavailable';
-            button.disabled = true;
-            return;
-        }
-        voiceAnnouncementsEnabled = !voiceAnnouncementsEnabled;
-        button.textContent = voiceAnnouncementsEnabled ? 'Mute Voice' : 'Enable Voice';
-        button.setAttribute('aria-pressed', String(voiceAnnouncementsEnabled));
-        if (voiceAnnouncementsEnabled) {
-            speakAnnouncement('Voice announcements enabled');
-        } else {
-            window.speechSynthesis.cancel();
-        }
-    });
     document.getElementById('btn-feed-snap').addEventListener('click', function() {
         stopWebcam();
         stopLiveFeed();
@@ -1162,6 +1309,9 @@ TEMPLATE = """<!DOCTYPE html>
             ingestActivity(latestAttendance, data.unknowns || []);
             renderAttendanceTable(false);
             renderUnknownsTable(data.unknowns || []);
+            if (document.getElementById('tab-faces').classList.contains('active')) {
+                await refreshFaceDashboard();
+            }
         } catch (err) {}
     }
 
@@ -1324,6 +1474,53 @@ def registered_face_files():
         profiles.setdefault(slug, {}).setdefault(pose, []).append(filename)
     return profiles
 
+def face_dashboard_users(today_str: str):
+    conn = _open_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT name, status FROM attendance WHERE att_date = ?",
+        (today_str,),
+    )
+    statuses = {name: status for name, status in cur.fetchall()}
+    cur.execute(
+        """
+        SELECT name,
+               MAX(CASE WHEN event_type = 'CHECK_IN' THEN event_time END),
+               MAX(CASE WHEN event_type = 'CHECK_OUT' THEN event_time END)
+        FROM door_events
+        WHERE att_date = ?
+        GROUP BY name
+        """,
+        (today_str,),
+    )
+    event_times = {
+        name: {"last_checkin": last_checkin, "last_checkout": last_checkout}
+        for name, last_checkin, last_checkout in cur.fetchall()
+    }
+    conn.close()
+
+    users = []
+    for slug, poses in sorted(registered_face_files().items()):
+        name = display_name_from_slug(slug)
+        filenames = poses.get("front") or next(iter(poses.values()))
+        filename = filenames[0]
+        photo_path = os.path.join(KNOWN_FACES_DIR, filename)
+        users.append(
+            {
+                "slug": slug,
+                "name": name,
+                "status": statuses.get(name, "NO ACTIVITY"),
+                "last_checkin": event_times.get(name, {}).get("last_checkin"),
+                "last_checkout": event_times.get(name, {}).get("last_checkout"),
+                "photo_url": url_for(
+                    "serve_known_face",
+                    filename=filename,
+                    v=int(os.path.getmtime(photo_path)),
+                ),
+            }
+        )
+    return users
+
 @app.route("/known_faces/<path:filename>")
 def serve_known_face(filename):
     response = send_from_directory(KNOWN_FACES_DIR, filename)
@@ -1349,6 +1546,11 @@ def api_registered_users():
             ]
         users.append({"slug": slug, "name": display_name_from_slug(slug), "poses": photos})
     return jsonify({"users": users})
+
+@app.route("/api/face-dashboard")
+def api_face_dashboard():
+    today_str = date.today().isoformat()
+    return jsonify({"date": today_str, "users": face_dashboard_users(today_str)})
 
 @app.route("/api/registered-users/<slug>", methods=["DELETE"])
 def delete_registered_user(slug):
@@ -1404,8 +1606,53 @@ def api_camera_snapshot():
 
 def _draw_door_line(frame):
     preview = frame.copy()
-    line_x = int(preview.shape[1] * DOOR_LINE_X_RATIO)
-    cv2.line(preview, (line_x, 0), (line_x, preview.shape[0] - 1), (56, 189, 248), 2)
+    frame_height, frame_width = preview.shape[:2]
+    line_x = int(frame_width * DOOR_LINE_X_RATIO)
+    left_label = "CHECK-OUT" if DOOR_ENTRY_SIDE == "left" else "CHECK-IN"
+    right_label = "CHECK-IN" if DOOR_ENTRY_SIDE == "left" else "CHECK-OUT"
+    label_y = max(22, frame_height - 16)
+    for label, region_start, region_end in (
+        (left_label, 0, line_x),
+        (right_label, line_x, frame_width),
+    ):
+        color = (74, 222, 128) if label == "CHECK-IN" else (0, 215, 255)
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 2.2
+        thickness = 2
+        (text_width, text_height), baseline = cv2.getTextSize(
+            label, font, font_scale, thickness
+        )
+        available_width = region_end - region_start - 16
+        if available_width <= 0:
+            continue
+        if text_width > available_width:
+            font_scale *= available_width / text_width
+            if font_scale < 0.55:
+                continue
+            (text_width, text_height), baseline = cv2.getTextSize(
+                label, font, font_scale, thickness
+            )
+        region_center = (region_start + region_end) // 2
+        text_x = region_center - text_width // 2
+        background_top = max(0, label_y - text_height - 8)
+        background_bottom = min(frame_height - 1, label_y + baseline + 4)
+        cv2.rectangle(
+            preview,
+            (max(0, text_x - 6), background_top),
+            (min(frame_width - 1, text_x + text_width + 6), background_bottom),
+            (2, 6, 23),
+            -1,
+        )
+        cv2.putText(
+            preview,
+            label,
+            (text_x, label_y),
+            font,
+            font_scale,
+            color,
+            thickness,
+        )
+    cv2.line(preview, (line_x, 0), (line_x, frame_height - 1), (56, 189, 248), 2)
     cv2.putText(
         preview,
         "DOOR LINE",
@@ -1582,7 +1829,7 @@ def export_csv():
 def index():
     today_str = date.today().isoformat()
     active_tab = request.args.get("tab", "home")
-    if active_tab not in ("home", "unknowns"):
+    if active_tab not in ("home", "unknowns", "faces"):
         active_tab = "home"
     msg = ""
     msg_type = request.args.get("msg_type", "ok")
@@ -1596,12 +1843,15 @@ def index():
     cur.execute("SELECT detected_at, photo_path FROM unknown_logs WHERE att_date = ? ORDER BY detected_at DESC", (today_str,))
     unknowns = cur.fetchall()
     conn.close()
+    face_users = face_dashboard_users(today_str)
     inside_count = sum(1 for r in attendance if r[1] == "IN")
     out_count = sum(1 for r in attendance if r[1] == "OUT")
     return render_template_string(
         TEMPLATE,
         today=today_str,
         attendance=attendance,
+        face_users=face_users,
+        face_updated_at=time.strftime("%H:%M:%S"),
         unknowns=unknowns,
         inside_count=inside_count,
         out_count=out_count,
